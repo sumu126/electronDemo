@@ -861,7 +861,8 @@ Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
 
 结论与做法：
 
-- 生成 NSIS 安装包请在**管理员权限**的终端执行 `npm run electron:build-win`
-- 生成的安装包也需要**以管理员身份运行**才能完成安装（尤其是安装到 `Program Files` 等受保护目录）
-- 只出解包产物（`npm run electron:build`，`--dir`）不涉及中间安装器，不需要管理员权限
+- **本地盘（如 `F:\`）不需要管理员权限**：普通终端即可 `npm run electron:build-win`，生成的安装包正常安装也不需要提权
+- **外置盘/受限目录（如 `S:\`）需要管理员权限**：请在管理员终端执行 `npm run electron:build-win`，否则 NSIS 中间安装器静默执行失败（`Exit code: 2`）
+- 外置盘上打出的安装包，安装时也需**以管理员身份运行**；本地盘通常不需要（除非手动装到 `Program Files` 等受保护目录）
+- 只出解包产物（`npm run electron:build`，`--dir`）不涉及中间安装器，一般不需要管理员权限
 - 该限制来自 Windows 权限/目录环境，与框架代码无关；CI 的 Linux 出包流程不受影响
