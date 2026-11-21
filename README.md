@@ -300,6 +300,18 @@ npm run electron:build-linux   # Linux 包（AppImage + deb），需在 Linux �
 >
 > 不想在本地装 Linux 环境：推送到 GitHub 后，`Package (Linux)` 工作流会在 ubuntu runner 上自动产出 AppImage + deb，并作为 artifact 上传（保留 14 天）。
 
+> **Windows 打包与安装的权限要求（实测）**
+>
+> - `npm run electron:build-win` 生成 NSIS 安装包时，electron-builder 会静默执行一次刚编译出的中间安装器来产出卸载程序。在**外置盘/受限目录**（如 `S:\`）用普通权限会以 `Exit code: 2` 失败；需用**管理员权限**的终端执行：
+>
+>   ```bat
+>   cd /d S:\dev\网络相关\electronDemo
+>   npm run electron:build-win
+>   ```
+>
+> - 打包出来的安装包同样需要**以管理员身份运行**才能完成安装（安装到 `Program Files` 等受保护目录时必须提权）；普通权限可能出现“安装失败/无写入权限”。
+> - 只生成解包产物（`npm run electron:build`，`--dir`）不涉及安装器，不需要管理员权限；只想验证应用本体时也可用 `tar.gz`。
+
 - 主进程与 preload 输出到 `dist-electron`
 - 渲染产物通过 `extraResources` 进入安装包的 `resources/dist`
 - **`.env` 也会被复制到 `resources/.env`**（`build.mjs` 会先在缺失时从 `.env.example` 复制）：安装包自带一份默认配置，使用者可直接编辑安装目录下的 `.env` 后重启

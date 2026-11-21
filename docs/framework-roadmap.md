@@ -847,3 +847,21 @@ if (error != ERROR_SHARING_VIOLATION) {
 - 新增 `scripts/sandbox-env.mjs`：开发启动器在 spawn 前读取 `SECURITY_SANDBOX_ENABLED`，显式关闭时直接带 `--no-sandbox`，不再先崩一次；原有崩溃自动降级保留
 - `readSandboxEnabled` 与 `from-env` 的布尔语义对齐（`false/0/no/off` 都算关闭）
 - 打包应用没有启动器改写参数，仍需在快捷方式/启动命令里加 `--no-sandbox`，或安装到本地盘；文档已写明这一限制
+
+### 补充：Windows NSIS 打包与安装需要管理员权限（2026-11-21）
+
+把项目放到外置盘（`S:\dev\网络相关\electronDemo`）后，`npm run electron:build-win` 在 NSIS 阶段失败：
+
+```
+⨯ dist-app\MC LINK Setup 1.0.0.exe process failed 2
+Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
+```
+
+原因是 electron-builder 生成安装包时会先编译一个中间安装器，再**静默执行它**来产出卸载程序（`NsisTarget.computeScriptAndSignUninstaller` → `WineVmManager.exec`）。外置盘/受限目录下普通权限无法完成这次静默执行，NSIS 直接以退出码 2 中止。
+
+结论与做法：
+
+- 生成 NSIS 安装包请在**管理员权限**的终端执行 `npm run electron:build-win`
+- 生成的安装包也需要**以管理员身份运行**才能完成安装（尤其是安装到 `Program Files` 等受保护目录）
+- 只出解包产物（`npm run electron:build`，`--dir`）不涉及中间安装器，不需要管理员权限
+- 该限制来自 Windows 权限/目录环境，与框架代码无关；CI 的 Linux 出包流程不受影响
