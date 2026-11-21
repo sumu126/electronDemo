@@ -6,15 +6,16 @@
 
 ### 配置源改为 `.env`（取代下方 `config.json` 相关条目）
 
-- **新增 `.env` 项目配置**：仓库根目录 `.env`（打包后 `resources/.env`）成为唯一配置来源；`src/main/utils/env.ts` 负责解析（BOM / 注释 / `export` / 引号 / 行内注释）与路径解析（`ELECTRON_ENV_FILE` 覆盖），`src/shared/config/from-env.ts` 负责映射与校验，非法值 warning 后回退默认值
+- **新增 `.env` 构建期配置**：项目根目录 `.env` 是开发/构建期配置；`src/main/utils/env.ts` 负责解析（BOM / 注释 / `export` / 引号 / 行内注释）与两态读取（开发态读文件、打包态读注入值），`src/shared/config/from-env.ts` 负责映射与校验，非法值 warning 后回退默认值
+- **`.env` 构建期注入**：`vite.config.mts` 在构建主进程时读取 `.env` 并通过 `define` 注入 `main.cjs`；安装包内不再有 `.env`，改配置需重新打包。注入值可被解包查看，因此只放应用行为参数、不放密钥
 - **新增 `.env.example`**：仓库只跟踪模板，本地复制为 `.env`；`.gitignore` 忽略 `.env` / `.env.*` 但显式放行 `!.env.example`；`scripts/ensure-env.mjs` 在 `install` / `dev` / `build` 时自动补齐本地 `.env`
 - **移除 `config.json` 持久化**：`ConfigModule` 改为启动时读取 `.env`，删除 `saveConfig` / `updateConfig` / `setValue` / 写队列 / `configPath`、`src/shared/config/schema.ts`、`src/main/utils/early-config.ts` 及对应测试
 - **移除 `config:update`**：`constants` / `types` / `ipc.manager` / preload 白名单同步删除；渲染进程只能通过 `config:get` 读取
-- **窗口状态不再持久化**：删除 resize/move 防抖落盘与 `createWindowStateSnapshot`，窗口尺寸/位置改由 `.env` 的 `WINDOW_*` 决定
+- **窗口状态不再持久化**：删除 resize/move 防抖落盘与 `createWindowStateSnapshot`，窗口尺寸/位置改由 `.env` 的 `WINDOW_*` 在构建期注入
 - **托盘通知改为会话内状态**：默认本次运行只提示一次；`TRAY_BALLOON_NOTIFICATION_ENABLED=true` 时每次提示；移除 `tray.hasShownFirstTimeNotice`
-- **设置页只读**：`ConfigPanel` 只展示主题、语言、开发者工具与沙箱状态，并提示编辑 `.env` 后重启
+- **设置页只读**：`ConfigPanel` 只展示主题、语言、开发者工具与沙箱状态，并提示开发态编辑 `.env`、发布态重新打包
 - **开发体验**：`electron:dev` 监听根目录 `.env`，保存后自动重启 Electron
-- **打包**：`extraResources` 把 `.env` 复制到安装包 `resources/.env`
+- **打包**：移除 `extraResources` 里的 `.env`；构建期配置注入 `main.cjs`，安装包内不含 `.env`
 - **测试**：`smoke` / `e2e` 改用临时 `.env` + `ELECTRON_ENV_FILE`；e2e 覆盖「首启配置生效 → 设置页只读 → 改 `.env` → 重启尺寸/主题/语言生效」；新增 `env.test.ts` 与 `from-env.test.ts`
 - **配置健壮性**：启动日志按 `.env` 是否存在判断（空模板不再误报 not found）；引号值支持行内注释（`THEME="dark" # 深色`）；`npm install` 与 `npm run dev` 也会补齐本地 `.env`
 - **沙箱开关时序**：外置盘上 `0x80000003` 发生在主进程代码执行前，原来的 `appendSwitch` 来不及生效。`electron:dev` 改为 spawn 前读取 `.env`，`SECURITY_SANDBOX_ENABLED=false/0/no/off` 时直接带 `--no-sandbox`，不再先崩一次；`readSandboxEnabled` 与 `from-env` 的布尔语义对齐

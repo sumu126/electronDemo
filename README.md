@@ -1,6 +1,6 @@
 # Electron + Vue3 快速开发框架
 
-一个用于**快速搭建桌面应用**的脚手架：克隆后即可开发，不需要先补基础设施。框架提供主进程 / 预加载 / 渲染进程分层、类型安全 IPC、`.env` 项目配置、路由、模块系统、日志、质量门禁和安全默认值；业务本身由使用方在其上叠加。
+一个用于**快速搭建桌面应用**的脚手架：克隆后即可开发，不需要先补基础设施。框架提供主进程 / 预加载 / 渲染进程分层、类型安全 IPC、构建期 `.env` 配置、路由、模块系统、日志、质量门禁和安全默认值；业务本身由使用方在其上叠加。
 
 > 定位：快速开发框架，不是完整业务应用。框架**不做自动更新**（明确的非目标），也不绑定发布渠道或具体 UI 组件库。
 
@@ -8,16 +8,16 @@
 
 - **三进程分层**：`main` / `preload` / `renderer` / `shared`，职责清晰
 - **类型安全 IPC**：通道白名单 + `IpcInvokeMap` 参数/返回类型 + 编译期白名单完整性断言 + sender 来源校验
-- **单一配置源**：项目根目录的 `.env`（提交 `.env.example`，本地复制）是唯一配置来源；主进程启动时读取并校验，渲染端通过只读 Pinia store 展示
-- **主题与语言**：`THEME`（light/dark/auto，跟随系统）与 `LANGUAGE`（zh-CN/en-US）由 `.env` 驱动，颜色走 CSS 变量
-- **窗口尺寸与位置**：`WINDOW_*` 由 `.env` 指定，启动时按配置建窗，离屏坐标自动丢弃
+- **构建期配置**：开发者在上打包前用项目根目录的 `.env` 设定应用行为（窗口、主题、语言、通知、沙箱）；构建时值被注入主进程产物，**安装包里不包含 `.env`**
+- **主题与语言**：`THEME`（light/dark/auto，跟随系统）与 `LANGUAGE`（zh-CN/en-US）由构建期配置决定，颜色走 CSS 变量
+- **窗口尺寸与位置**：`WINDOW_*` 在构建期注入，启动时按它建窗，离屏坐标自动丢弃
 - **路由骨架**：`vue-router` 4 + hash 模式 + 404 兜底，打包后 `file://` 可直接工作
 - **错误边界**：页面级异常被 `AppErrorBoundary` 兜住，不整页白屏
 - **模块系统**：核心模块可通过 `ipcHandlers()` 声明自己的 IPC 通道；`userData/modules` 下的 CommonJS 模块可动态加载，单个模块启动失败不影响启动
 - **日志与异常**：主进程异步文件日志（退出前刷盘，按 5 MB 轮转保留 3 份）+ **渲染端异常经 `log:report` 上报并限流** + 启动耗时分段打点
 - **开发体验**：`electron:dev` 支持主进程/preload 热重启，渲染进程走 Vite HMR
 - **质量门禁**：`typecheck` / `lint` / `format:check` / `test`（含覆盖率阈值）/ `build`，本地钩子与 CI 同一套，CI 另有真机冒烟
-- **安全默认**：`sandbox` 默认开启（可在 `.env` 里设 `SECURITY_SANDBOX_ENABLED=false` 关闭）、CSP、导航拦截、权限默认拒绝、不提供通用文件读写通道、生产态收起 DevTools
+- **安全默认**：`sandbox` 默认开启（构建前可在 `.env` 里设 `SECURITY_SANDBOX_ENABLED=false`）、CSP、导航拦截、权限默认拒绝、不提供通用文件读写通道、生产态收起 DevTools
 
 ## 技术栈
 
@@ -52,7 +52,7 @@ cp .env.example .env     # Windows: copy .env.example .env
 npm run electron:dev
 ```
 
-**项目配置只有一个来源：根目录的 `.env`。** 仓库只提交模板 `.env.example`；`npm install` / `npm run dev` / `npm run build` 会在 `.env` 缺失时自动复制一份，也可以手动复制后按需修改。改完 `.env` 需要重启应用（`electron:dev` 会自动重启 Electron）。
+**`.env` 是开发/构建期配置。** 仓库只提交模板 `.env.example`；`npm install` / `npm run dev` / `npm run build` 会在 `.env` 缺失时自动复制一份。开发态改完 `.env` 重启应用即可（`electron:dev` 会自动重启）；打包时它的取值会被注入产物，**安装包里不会再出现 `.env`**，之后改 `.env` 必须重新打包才生效。
 
 `electron:dev` 会构建主进程、启动 Vite、等 `5173` 就绪后再拉起 Electron；之后 `src/main`、`src/preload`、`src/shared` 的改动会**自动重建主进程并重启 Electron**，渲染进程仍然走 Vite 热更新。
 
@@ -66,7 +66,7 @@ npm run electron:dev
 
 > **外置盘上 Electron 以 `0x80000003` 退出**：部分外置盘/非系统盘路径下 Chromium 沙箱无法初始化，`main.log` 可能为空。`electron:dev` 首次遇到该退出码会自动加 `--no-sandbox` 重试一次，仅影响开发态；生产构建仍启用沙箱。
 >
-> **关于 `.env` 的 `SECURITY_SANDBOX_ENABLED=false`**：它在正常环境（如本地盘）会关闭渲染进程/GPU 的沙箱；但外置盘上的 `0x80000003` 发生在 Chromium 启动阶段、早于应用主进程代码执行，此时 `.env` 来不及生效。`electron:dev` 现在会在 spawn 前读取 `.env`，设为 `false` 时直接带 `--no-sandbox`，不再先崩一次；**打包应用**没有启动器改写参数，需在快捷方式/启动命令里加 `--no-sandbox`，或安装到本地盘。关闭沙箱会降低安全性，只建议在外置盘等确实无法初始化的环境使用。
+> **关于 `.env` 的 `SECURITY_SANDBOX_ENABLED=false`**：它在正常环境（如本地盘）会关闭渲染进程/GPU 的沙箱；但外置盘上的 `0x80000003` 发生在 Chromium 启动阶段、早于应用主进程代码执行，此时 `.env` 里的值来不及阻止崩溃。`electron:dev` 会在 spawn 前读取 `.env`，设为 `false` 时直接带 `--no-sandbox`，不再先崩一次；**打包应用**没有启动器改写参数，需在快捷方式/启动命令里加 `--no-sandbox`，或安装到本地盘。关闭沙箱会降低安全性，只建议在外置盘等确实无法初始化的环境使用。
 
 ### 常用命令
 
@@ -114,7 +114,7 @@ src/
 │   ├── styles/               # 全局样式与主题变量
 │   └── env.d.ts              # window.electronAPI 类型声明
 └── shared/                   # 跨进程共享
-    ├── config/               # 默认值与配置 schema（唯一来源）
+    ├── config/               # 默认值与 .env 映射（构建期配置）
     ├── constants/            # IPC 通道常量
     ├── i18n/                 # 中英文案（主进程与渲染进程共用）
     ├── types/                # IPC/配置类型契约
@@ -224,14 +224,15 @@ await configStore.ensureLoaded();
 configStore.config; // 当前配置（只读）
 ```
 
-- **唯一来源是项目根目录的 `.env`**；仓库跟踪 `.env.example`，本地复制为 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，但显式放行 `.env.example`）
-- 加载器在 `src/main/utils/env.ts`：支持注释、空行、`export` 前缀与引号，不引第三方依赖；路径可用 `ELECTRON_ENV_FILE` 覆盖（测试/CI 用）
+- **`.env` 是构建期配置，不随包分发**；仓库跟踪 `.env.example`，本地复制为 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，但显式放行 `.env.example`）
+- 构建时 `vite.config.mts` 读取 `.env` 并通过 `define` 注入主进程产物：安装包里没有 `.env`，但值在 `main.cjs` 里生效（可被解包查看，**不要放密钥**）
+- 加载器在 `src/main/utils/env.ts`：开发态读根目录 `.env`（改完重启即可）；打包态读构建期注入；测试/排障可用 `ELECTRON_ENV_FILE` 覆盖
 - 映射与校验在 `src/shared/config/from-env.ts`：非法枚举/数字/布尔不会导致启动失败，记录 warning 后回退默认值
-- 默认值统一在 `src/shared/config/defaults.ts`
-- 配置是**只读**的：没有 `config:update`，也没有 `config.json` 落盘；设置页只展示当前值并提示去改 `.env`
+- 默认值统一在 `src/shared/config/defaults.ts`；打包时如果缺 `.env`，全部走默认值
+- 配置是**只读**的：没有 `config:update`，也没有 `config.json` 落盘；设置页只展示当前值
 - 窗口标题取自配置的 `appName`（`APP_NAME`），构建脚本不再改写 `index.html`
 - `FEATURE_DEVELOPER_TOOLS` 控制开发态启动时是否自动打开 DevTools
-- `SECURITY_SANDBOX_ENABLED` 默认 `true`。只有显式 `false` / `0` / `no` / `off` 才关闭，**重启生效**；开发启动器在 spawn 前读取该键并决定是否加 `--no-sandbox`。外置盘上崩溃发生在应用代码之前，打包应用需在启动参数里加 `--no-sandbox`
+- `SECURITY_SANDBOX_ENABLED` 默认 `true`。只有显式 `false` / `0` / `no` / `off` 才关闭；开发态重启生效，打包态在下次打包生效。开发启动器在 spawn 前读取该键并决定是否加 `--no-sandbox`；打包应用需在启动参数里加
 - 主进程支持 `ELECTRON_USER_DATA_DIR` 覆盖 userData 目录（便携模式与 CI 冒烟用）
 
 ### 窗口尺寸与位置
@@ -244,7 +245,7 @@ WINDOW_Y=
 WINDOW_MAXIMIZED=false
 ```
 
-框架按 `.env` 建窗；显示器变化导致的离屏坐标会被丢弃。窗口运行时的移动/缩放**不会写回配置**——想固定尺寸就直接改 `.env` 并重启。
+框架在开发态按 `.env` 建窗、打包后按构建期注入的值建窗；显示器变化导致的离屏坐标会被丢弃。窗口运行时的移动/缩放**不会写回配置**——想固定尺寸就改 `.env` 后重启（开发态）或重新打包（发布态）。
 
 ### 日志
 
@@ -315,8 +316,9 @@ npm run electron:build-linux   # Linux 包（AppImage + deb），需在 Linux �
 
 - 主进程与 preload 输出到 `dist-electron`
 - 渲染产物通过 `extraResources` 进入安装包的 `resources/dist`
-- **`.env` 也会被复制到 `resources/.env`**（`build.mjs` 会先在缺失时从 `.env.example` 复制）：安装包自带一份默认配置，使用者可直接编辑安装目录下的 `.env` 后重启
-- AppImage 以只读方式挂载，无法直接修改包内 `resources/.env`；这类场景用 `ELECTRON_ENV_FILE` 指向外部 `.env`
+- **构建期配置注入**：打包时读取项目根目录 `.env`，由 `vite.config.mts` 通过 `define` 写入 `main.cjs`；**安装包里没有 `.env`**，改配置必须重新打包
+- 注入的值在 `app.asar` 内，可被解包查看：`.env` 只放应用行为参数，**不要放密钥**
+- 安装目录只读（`Program Files`、AppImage）不影响配置生效，因为运行时不再读取任何配置文件
 - 打包配置位于 `package.json` 的 `build` 字段（`win` / `linux` 两段）
 - Linux 的 `deb` 需要维护者信息，配置里用 `build.linux.maintainer`；换成你自己的团队即可
 - 图标要求：Windows 用 `.ico`，Linux 用**真正的 PNG**（≥512×512）。`assets/icon.png` 目前是从 256×256 的 ICO 放大而来，正式发布前建议换成设计稿导出的 512/1024 PNG
@@ -325,7 +327,7 @@ npm run electron:build-linux   # Linux 包（AppImage + deb），需在 Linux �
 
 ## 安全默认
 
-- `nodeIntegration: false`、`contextIsolation: true`、`sandbox` 默认开启（由 `.env` 的 `SECURITY_SANDBOX_ENABLED` 控制）
+- `nodeIntegration: false`、`contextIsolation: true`、`sandbox` 默认开启（构建前可用 `.env` 的 `SECURITY_SANDBOX_ENABLED` 关闭）
 - preload 只暴露白名单通道，已移除任意 `send` / `on`
 - IPC 校验 sender 来源：开发态按 origin 精确比对 `http://localhost:5173`，打包后只接受 `file://` 且拒绝带主机的 file URL（防 `localhost:5173.evil.com` 这类前缀伪装）；导航守卫与 DevTools 守卫对所有创建的窗口生效（框架目前只建主窗口，多窗口 API 已按"无人使用"移除）
 - **不提供通用文件读写通道**：它能写进 `userData/modules`，与动态模块加载叠加等于给渲染进程留了持久化提权链

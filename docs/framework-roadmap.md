@@ -794,6 +794,8 @@ if (error != ERROR_SHARING_VIOLATION) {
 
 ## 28. 第十三轮：`.env` 成为唯一配置源（2026-11-16）
 
+> 打包方式已在第 29 节改为「构建期注入」：安装包内不再有 `.env`。本节描述的 `resources/.env` 仅作历史记录。
+
 ### 背景
 
 第十二轮把沙箱开关放进 `userData/config.json`，方向错了：使用方要求**项目配置必须是仓库根目录的 `.env`**，且不接受「配置一半在仓库、一半在用户目录」的双数据源。于是把配置层整体改成只读 `.env`，`config.json` 彻底移除。
@@ -866,3 +868,34 @@ Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
 - 外置盘上打出的安装包，安装时也需**以管理员身份运行**；本地盘通常不需要（除非手动装到 `Program Files` 等受保护目录）
 - 只出解包产物（`npm run electron:build`，`--dir`）不涉及中间安装器，一般不需要管理员权限
 - 该限制来自 Windows 权限/目录环境，与框架代码无关；CI 的 Linux 出包流程不受影响
+
+## 29. 第十四轮：`.env` 改为构建期注入（2026-11-21）
+
+### 问题
+
+打包后的安装目录里仍然存在 `resources/.env`。它是 `extraResources` 从开发者本机复制进去的：
+
+- 会把本机调试设置（`SECURITY_SANDBOX_ENABLED=false`、`TRAY_BALLOON_NOTIFICATION_ENABLED=true`）分发给终端用户，其中关闭沙箱属于安全降级
+- 让「配置文件」在安装目录里成为一个既不该出现、又在 `Program Files` / AppImage 下不可写的入口
+
+使用方的定位很明确：**`.env` 是开发者打包前设定应用行为的配置**，类似 Vite 的构建期配置——值进入产物，文件本身不随包分发。
+
+### 改动
+
+1. `vite.config.mts`：构建主进程时读取根目录 `.env`，通过 `define` 注入 `__PROJECT_ENV__`
+2. `src/main/utils/env.ts`：开发态运行时读 `.env`；打包态 `resolveEnvPath()` 返回 `null`，`loadProjectEnv()` 使用注入值；`ELECTRON_ENV_FILE` 仍可覆盖（测试/排障）
+3. `package.json`：移除 `extraResources` 里的 `.env`，安装包只带 `dist/`
+4. `ConfigModule` / `index.ts`：打包态日志改为 `Project config baked at build time`
+5. 测试：新增“打包态无文件时回退默认值”用例；`resolveEnvPath` 的打包态断言改为 `null`
+
+### 验证
+
+- `npm run build` 后 `dist-electron/main.cjs` 内含 `"SECURITY_SANDBOX_ENABLED":"false"`（来自本机 `.env`）
+- `npm run electron:build` 后 `dist-app/win-unpacked/resources` 只有 `dist/` 与 `app.asar`，**没有 `.env`**
+- 启动打包产物：`Chromium sandbox setting {"configured":false,...,"envFile":"baked at build time"}`、`Project config baked at build time {"keys":11}`，证明值生效而文件不存在
+
+### 边界
+
+- 注入值在 `app.asar` 内，可被解包查看：`.env` 只能放应用行为参数，不能放密钥
+- 改配置必须重新打包；开发态仍可改 `.env` 后重启
+- 打包应用在外置盘运行仍需启动参数 `--no-sandbox`（构建期注入只解决“值从哪来”）
