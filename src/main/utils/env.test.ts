@@ -62,21 +62,21 @@ describe('resolveEnvPath', () => {
     expect(resolveEnvPath()).toBe(join(tmpdir(), 'absolute.env'));
   });
 
-  it('开发态读 cwd/.env，打包态读 resources/.env', () => {
+  it('开发态读 cwd/.env，打包态不读文件（配置已构建期注入）', () => {
     delete process.env.ELECTRON_ENV_FILE;
 
     Object.defineProperty(process, 'defaultApp', { configurable: true, value: true });
     expect(resolveEnvPath()).toBe(join(process.cwd(), '.env'));
 
     Object.defineProperty(process, 'defaultApp', { configurable: true, value: false });
-    Object.defineProperty(process, 'resourcesPath', {
-      configurable: true,
-      value: join(tmpdir(), 'resources'),
-    });
-    expect(resolveEnvPath()).toBe(join(tmpdir(), 'resources', '.env'));
+    expect(resolveEnvPath()).toBeNull();
+  });
 
-    Reflect.deleteProperty(process, 'resourcesPath');
-    expect(resolveEnvPath()).toBe(join(process.cwd(), '.env'));
+  it('打包态且无构建期注入时回退空配置', () => {
+    delete process.env.ELECTRON_ENV_FILE;
+    Object.defineProperty(process, 'defaultApp', { configurable: true, value: false });
+
+    expect(loadProjectEnv()).toEqual({});
   });
 });
 

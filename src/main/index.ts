@@ -48,7 +48,7 @@ if (!gotTheLock) {
   logger.info('Chromium sandbox setting', {
     configured: sandboxEnabled,
     noSandboxSwitch: app.commandLine.hasSwitch('no-sandbox'),
-    envFile: resolveEnvPath(),
+    envFile: resolveEnvPath() ?? 'baked at build time',
   });
 
   // 全局异常兜底：记录后退出，避免静默崩溃

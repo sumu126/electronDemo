@@ -112,6 +112,18 @@ describe('ConfigModule', () => {
     expect(module.getValue<unknown>('window.unknown')).toBeUndefined();
   });
 
+  it('打包态没有 .env 时使用构建期注入/默认值', async () => {
+    delete process.env.ELECTRON_ENV_FILE;
+
+    const module = new ConfigModule();
+    await module.init();
+
+    const config = module.getConfig();
+    expect(config.appName).toBe('test-app');
+    expect(config.theme).toBe('auto');
+    expect(config.security.sandboxEnabled).toBe(true);
+  });
+
   it('只声明 config:get 通道，运行时不可写', async () => {
     const module = await createModule();
 

@@ -1,10 +1,25 @@
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { builtinModules } from 'module';
+import { parseEnvContent } from './src/main/utils/env';
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
+
+// .env 是构建期配置：打包时把值注入主进程产物，安装包里不再分发这个文件。
+// 读取失败只警告，构建继续（值会回退到代码默认值）。
+const projectEnvPath = join(rootDir, '.env');
+let projectEnv: Record<string, string> = {};
+
+try {
+  if (existsSync(projectEnvPath)) {
+    projectEnv = parseEnvContent(readFileSync(projectEnvPath, 'utf-8'));
+  }
+} catch (error) {
+  console.warn(`[vite] failed to read .env for build-time injection: ${String(error)}`);
+}
 
 // 只在开发服务器上放行 Vite 的 HMR WebSocket；构建产物保持 connect-src 'self'
 const devCspPlugin: Plugin = {
@@ -49,6 +64,10 @@ const rendererConfig = defineConfig({
 
 // 主进程配置
 const mainConfig = defineConfig({
+  define: {
+    // 构建期注入：打包后没有 .env 文件，但值仍在 main.cjs 里生效
+    __PROJECT_ENV__: JSON.stringify(projectEnv),
+  },
   resolve: {
     alias: {
       '@shared': join(rootDir, 'src/shared'),

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-// 确保打包前存在 .env（electron-builder 会把它复制到 resources 下）
+// .env 是构建期配置：构建前保证它存在（缺失时从 .env.example 复制），
+// 由 vite.config.mts 注入主进程产物；安装包里不会分发 .env
 import './scripts/ensure-env.mjs';
 import { build } from 'vite';
 import { rm, mkdir } from 'fs/promises';

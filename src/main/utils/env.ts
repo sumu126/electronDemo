@@ -3,6 +3,9 @@ import { isAbsolute, join, resolve } from 'path';
 
 export type ProjectEnv = Record<string, string>;
 
+// 构建期由 vite.config.mts 注入（define）；测试/非构建环境下不存在
+declare const __PROJECT_ENV__: ProjectEnv | undefined;
+
 /**
  * 解析 .env：支持空行、# 注释、export 前缀、单/双引号。
  * 只做项目配置需要的简单语法，不引入 dotenv 依赖。
@@ -44,8 +47,12 @@ export function parseEnvContent(content: string): ProjectEnv {
   return env;
 }
 
-/** 项目根目录 / 打包 resources 下的 .env；可用 ELECTRON_ENV_FILE 覆盖 */
-export function resolveEnvPath(): string {
+/**
+ * 开发态返回项目根目录的 .env 路径，供运行时热调；
+ * 打包态返回 null —— .env 已在构建期注入产物，安装包里没有这个文件。
+ * 测试/排障可用 ELECTRON_ENV_FILE 覆盖。
+ */
+export function resolveEnvPath(): string | null {
   const override = process.env.ELECTRON_ENV_FILE;
 
   if (override) {
@@ -56,15 +63,24 @@ export function resolveEnvPath(): string {
     return join(process.cwd(), '.env');
   }
 
-  if (process.resourcesPath) {
-    return join(process.resourcesPath, '.env');
+  return null;
+}
+
+/** 打包态读取构建期注入的配置；未注入时回退空对象（全部走代码默认值） */
+const readBakedEnv = (): ProjectEnv => {
+  if (typeof __PROJECT_ENV__ === 'undefined') {
+    return {};
   }
 
-  return join(process.cwd(), '.env');
-}
+  return __PROJECT_ENV__ ?? {};
+};
 
 export function loadProjectEnv(): ProjectEnv {
   const envPath = resolveEnvPath();
+
+  if (envPath === null) {
+    return readBakedEnv();
+  }
 
   if (!existsSync(envPath)) {
     return {};
