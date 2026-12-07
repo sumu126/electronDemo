@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     // 默认 node 环境；组件测试用文件头的 @vitest-environment jsdom 声明
     environment: 'node',
     coverage: {

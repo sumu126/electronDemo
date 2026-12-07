@@ -20,6 +20,10 @@ export const readSandboxDisabled = (filePath) => {
     return false;
   }
 
+  // 与 src/main/utils/env.ts 的 parseEnvContent 保持一致：同一键重复赋值时以最后一次为准。
+  // 不能命中第一条就返回，否则会和主进程「后者覆盖」的结论相反。
+  let disabled = false;
+
   for (const rawLine of content.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = rawLine.trim();
 
@@ -46,8 +50,8 @@ export const readSandboxDisabled = (filePath) => {
       }
     }
 
-    return ['false', '0', 'no', 'off'].includes(value.toLowerCase());
+    disabled = ['false', '0', 'no', 'off'].includes(value.toLowerCase());
   }
 
-  return false;
+  return disabled;
 };
