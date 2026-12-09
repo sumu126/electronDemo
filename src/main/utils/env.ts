@@ -1,51 +1,15 @@
 import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, join, resolve } from 'path';
+import { parseEnvContent, readSandboxEnabled } from '../../shared/config/env-parser.mjs';
 
 export type ProjectEnv = Record<string, string>;
 
+// 解析与沙箱判定只有一份实现：开发启动器由 node 直接运行、无法 import TypeScript，
+// 所以唯一实现放在 shared/config/env-parser.mjs，这里只作为主进程侧的出口。
+export { parseEnvContent, readSandboxEnabled };
+
 // 构建期由 vite.config.mts 注入（define）；测试/非构建环境下不存在
 declare const __PROJECT_ENV__: ProjectEnv | undefined;
-
-/**
- * 解析 .env：支持空行、# 注释、export 前缀、单/双引号。
- * 只做项目配置需要的简单语法，不引入 dotenv 依赖。
- */
-export function parseEnvContent(content: string): ProjectEnv {
-  const env: ProjectEnv = {};
-
-  for (const rawLine of content.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = rawLine.trim();
-
-    if (!line || line.startsWith('#')) {
-      continue;
-    }
-
-    const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
-
-    if (!match) {
-      continue;
-    }
-
-    const [, key, rawValue] = match;
-    let value = rawValue.trim();
-
-    if (value.startsWith('"') || value.startsWith("'")) {
-      // 引号值允许后面跟行内注释：THEME="dark" # 深色
-      const quote = value[0];
-      const closingIndex = value.indexOf(quote, 1);
-      value = closingIndex > 0 ? value.slice(1, closingIndex) : value.slice(1);
-    } else {
-      const commentIndex = value.indexOf(' #');
-      if (commentIndex >= 0) {
-        value = value.slice(0, commentIndex).trim();
-      }
-    }
-
-    env[key] = value;
-  }
-
-  return env;
-}
 
 /**
  * 开发态返回项目根目录的 .env 路径，供运行时热调；
@@ -91,11 +55,4 @@ export function loadProjectEnv(): ProjectEnv {
   } catch {
     return {};
   }
-}
-
-/** 只有显式 false / 0 / no / off 才关闭沙箱；缺省、空值、异常值都保持开启 */
-export function readSandboxEnabled(env: ProjectEnv = loadProjectEnv()): boolean {
-  const value = env.SECURITY_SANDBOX_ENABLED?.trim().toLowerCase();
-
-  return !(value && ['false', '0', 'no', 'off'].includes(value));
 }

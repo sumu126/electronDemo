@@ -6,6 +6,18 @@ import { readSandboxDisabled } from './sandbox-env.mjs';
 
 let tempDir: string | null = null;
 
+// Windows 上临时目录的句柄释放会延迟（e2e / smoke 里已踩过），删除失败时重试几次
+const removeDirWithRetry = async (dir: string, attempts = 5): Promise<void> => {
+  for (let index = 0; index < attempts; index += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+};
+
 const writeEnv = (content: string): string => {
   tempDir = mkdtempSync(join(tmpdir(), 'sandbox-env-'));
   const filePath = join(tempDir, '.env');
@@ -13,9 +25,9 @@ const writeEnv = (content: string): string => {
   return filePath;
 };
 
-afterEach(() => {
+afterEach(async () => {
   if (tempDir) {
-    rmSync(tempDir, { recursive: true, force: true });
+    await removeDirWithRetry(tempDir);
     tempDir = null;
   }
 });
@@ -31,6 +43,12 @@ describe('readSandboxDisabled', () => {
     const filePath = writeEnv('SECURITY_SANDBOX_ENABLED=true\nSECURITY_SANDBOX_ENABLED=false\n');
 
     expect(readSandboxDisabled(filePath)).toBe(true);
+  });
+
+  it('最后一次为空值时回到沙箱开启，与主进程一致', () => {
+    const filePath = writeEnv('SECURITY_SANDBOX_ENABLED=false\nSECURITY_SANDBOX_ENABLED=\n');
+
+    expect(readSandboxDisabled(filePath)).toBe(false);
   });
 
   it('支持双引号值与行内注释', () => {

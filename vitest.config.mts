@@ -18,7 +18,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html'],
-      include: ['src/**/*.ts'],
+      // .env 解析器是 .mjs（开发启动器由 node 直接运行），同样纳入统计
+      include: ['src/**/*.ts', 'src/**/*.mjs'],
       exclude: ['src/**/*.test.ts', 'src/**/*.d.ts', 'src/renderer/env.d.ts'],
       // 基线门禁：实测 statements 76.00% / branches 75.68% / functions 70.90% / lines 76.58%，
       // 取略低于基线的值防止覆盖率倒退；补测试后逐步上调

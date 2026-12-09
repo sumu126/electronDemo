@@ -7,6 +7,7 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
+    "allowJs": true,
     "strict": true,
     "forceConsistentCasingInFileNames": true,
     "moduleResolution": "bundler",
@@ -22,6 +23,6 @@
       "@preload/*": ["src/preload/*"]
     }
   },
-  "include": ["src/**/*", "vite.config.mts", "vitest.config.mts"],
+  "include": ["src/**/*", "scripts/**/*.test.ts", "vite.config.mts", "vitest.config.mts"],
   "exclude": ["node_modules", "dist-electron", "dist"]
 }
