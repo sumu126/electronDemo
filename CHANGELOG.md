@@ -23,6 +23,7 @@
 
 ### Added
 
+- **共享 `.env` 解析器**：新增 `src/shared/config/env-parser.mjs`（`parseEnvContent` + `readSandboxEnabled`），主进程 `src/main/utils/env.ts` 与开发启动器 `scripts/sandbox-env.mjs` 共用同一份实现，不再各写一遍；`scripts/**/*.test.ts` 一并纳入 `tsconfig` 与 typecheck
 - **主题**：`theme` 支持 `light / dark / auto`，颜色收敛为 CSS 变量（`src/renderer/styles/theme.css`），`auto` 跟随系统配色变化
 - **多语言**：`language` 支持 `zh-CN / en-US`，渲染端 `useI18n()`、主进程 `getMessages()` 共用 `src/shared/i18n`；托盘菜单与通知也走同一份文案
 - **错误边界**：`AppErrorBoundary` 捕获页面级异常，展示错误信息与重新加载入口，不再整页白屏
@@ -57,6 +58,7 @@
 
 ### Fixed
 
+- **启动器与主进程对 `.env` 重复键判定相反**：启动器命中第一条 `SECURITY_SANDBOX_ENABLED` 就返回，主进程 `parseEnvContent` 是「后者覆盖」，同一份 `.env` 重复写该键时，带不带 `--no-sandbox` 与日志里的 `configured` 会互相矛盾。现在两处共用同一解析器，统一为最后一次生效，并补重复键 / 空值 / 引号值 / 文件缺失的回归用例
 - **e2e 断言跨平台问题**：主题断言改为轮询等待配置异步生效；窗口尺寸改用 `main.log` 里 `Main window created` 的 BrowserWindow bounds——Windows 上 `window.outerWidth` 返回的是内容区（CI 实测期望 1000×700 却得到 974×670），不能作为断言依据。测试尺寸同时降到 900×640 / 940×660：框架按「工作区减 50px」钳制，Windows CI 的 1024×720 工作区放不下 1000×700
 - **IPC sender 校验**：`startsWith` 前缀匹配可被 `localhost:5173.evil.com`、`@evil.com`、`51730` 绕过，改为按 `URL.origin` 精确比对；打包态拒绝带主机的 `file://`
 - **子窗口守卫**：`createWindow` 创建的子窗口此前没有导航/外链守卫

@@ -227,6 +227,7 @@ configStore.config; // 当前配置（只读）
 - **`.env` 是构建期配置，不随包分发**；仓库跟踪 `.env.example`，本地复制为 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，但显式放行 `.env.example`）
 - 构建时 `vite.config.mts` 读取 `.env` 并通过 `define` 注入主进程产物：安装包里没有 `.env`，但值在 `main.cjs` 里生效（可被解包查看，**不要放密钥**）
 - 加载器在 `src/main/utils/env.ts`：开发态读根目录 `.env`（改完重启即可）；打包态读构建期注入；测试/排障可用 `ELECTRON_ENV_FILE` 覆盖
+- 解析与沙箱判定只有一份实现（`src/shared/config/env-parser.mjs`），主进程与开发启动器共用；`.env` 同一键重复赋值时以**最后一次**为准
 - 映射与校验在 `src/shared/config/from-env.ts`：非法枚举/数字/布尔不会导致启动失败，记录 warning 后回退默认值
 - 默认值统一在 `src/shared/config/defaults.ts`；打包时如果缺 `.env`，全部走默认值
 - 配置是**只读**的：没有 `config:update`，也没有 `config.json` 落盘；设置页只展示当前值

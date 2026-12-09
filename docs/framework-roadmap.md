@@ -899,3 +899,34 @@ Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
 - 注入值在 `app.asar` 内，可被解包查看：`.env` 只能放应用行为参数，不能放密钥
 - 改配置必须重新打包；开发态仍可改 `.env` 后重启
 - 打包应用在外置盘运行仍需启动参数 `--no-sandbox`（构建期注入只解决“值从哪来”）
+
+## 30. 第十五轮：`.env` 解析器收敛与 `scripts` 类型门禁（2026-12-09）
+
+### 问题
+
+1. **同一个键，两处结论相反**：`scripts/sandbox-env.mjs` 命中第一条 `SECURITY_SANDBOX_ENABLED` 就返回，主进程 `parseEnvContent` 是「后者覆盖」。`.env` 里重复写该键时，启动器带不带 `--no-sandbox` 与主进程日志里的 `configured` 会对不上。99160fd（2026-12-07）先把启动器改成「最后一次生效」，但两份实现仍然并存。
+2. **重复实现本身没人管**：`.env` 解析规则（BOM / `export` / 引号 / 行内注释 / 重复键）有两份手写代码，只靠注释「保持一致」，这次修的是同一类问题的第二起。
+3. **`scripts/` 不在 typecheck 里**：`tsconfig.json` 的 `include` 只有 `src/**/*`，`scripts/sandbox-env.test.ts` 测得到、检不到；单独用 strict 编译会报 `TS7016`（`.mjs` 没有声明文件）。
+
+### 改动
+
+1. 新增 `src/shared/config/env-parser.mjs`：`parseEnvContent` + `readSandboxEnabled` 的**唯一实现**（纯函数、不碰 I/O；用 `.mjs` 是因为 `scripts/dev.mjs` 由 node 直接运行，无法 import TypeScript）
+2. `src/main/utils/env.ts` 删掉本地实现，改为从共享模块导入并重新导出，对外签名不变（`index.ts`、`vite.config.mts`、`env.test.ts` 都不用改）
+3. `scripts/sandbox-env.mjs` 改为「读文件 → 共享解析 → 共享判定」，重复键语义自动与主进程一致
+4. `tsconfig.json`：开启 `allowJs`，`include` 增加 `scripts/**/*.test.ts`，新测试与 `.mjs` 一起进入类型检查
+5. `scripts/sandbox-env.test.ts`：临时目录清理改为带重试（Windows 句柄释放延迟，e2e / smoke 已踩过）；补「最后一次赋空值回到开启」用例
+6. `vitest.config.mts`：覆盖率 `include` 增加 `src/**/*.mjs`
+
+### 验证
+
+- `vue-tsc --noEmit --listFiles` 确认 `scripts/sandbox-env.mjs` 与 `scripts/sandbox-env.test.ts` 进入程序
+- `typecheck` / `lint` / `format:check` / `test` / `build` 全绿；用例 154（32 文件）
+- `test:coverage`：76.71 / 77.27 / 72.22 / 77.34，高于门禁 72 / 72 / 67 / 72
+- `npm run smoke`：真实启动 + `.env` 加载 + 日志落盘 OK
+- `npm run e2e`：`.env` 驱动窗口尺寸 / 主题 / 语言、设置页只读、改 `.env` 重启后生效 OK
+
+### 边界
+
+- `env-parser.mjs` 只做字符串解析，文件读取仍在调用方（`env.ts` / `sandbox-env.mjs`）
+- 新增 `.env` 键仍要改 `defaults` + `types` + `from-env` + `.env.example`，这一轮不放宽
+- `from-env.ts` 的 `readBoolean` 仍是配置侧的通用布尔解析（非法值 warning 后回退默认值），与「沙箱只有显式 false 才关闭」语义不同，两者没有合并
