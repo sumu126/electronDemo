@@ -1,6 +1,6 @@
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { isPathInside } from './path';
+import { isPathInside } from './path-guard';
 
 const root = path.resolve('userData');
 
