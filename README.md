@@ -118,7 +118,7 @@ src/
     ├── constants/            # IPC 通道常量
     ├── i18n/                 # 中英文案（主进程与渲染进程共用）
     ├── types/                # IPC/配置类型契约
-    └── utils/                # 纯函数工具与路径守卫
+    └── utils/                # 纯函数工具（路径守卫在主进程）
 scripts/                      # 仓库脚本（钩子安装、开发启动器、冒烟）
 docs/                         # 文档与实施记录
 ```
@@ -199,7 +199,7 @@ LANGUAGE=en-US    # zh-CN / en-US
 
 - `THEME`：`applyTheme` 只切换 `<html data-theme>`，颜色全部来自 `src/renderer/styles/theme.css` 的 CSS 变量；`auto` 会跟随系统配色变化
 - `LANGUAGE`：渲染端用 `useI18n()`，主进程用 `getMessages(locale)`，两边共用 `src/shared/i18n` 的同一份文案
-- 新增语言：在 `src/shared/i18n` 加一份 `AppMessages`，再补进 `SUPPORTED_LOCALES`；`.env` 里写非法值会回退默认值并在日志里给出 warning
+- 新增语言：在 `src/shared/i18n` 加一份 `AppMessages`，再补进 `SUPPORTED_LOCALES`；同时同步 `vite.config.mts` 的 `app-html-metadata` 插件（`<html lang>` 目前只识别 `en-US`，其余回退 `zh-CN`）；`.env` 里写非法值会回退默认值并在日志里给出 warning
 - 新增主题色：只改 `theme.css` 里的变量，不要在组件里写死颜色
 
 ### 新增一个功能开关

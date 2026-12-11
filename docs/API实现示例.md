@@ -440,7 +440,7 @@ npm run e2e              # 真实 IPC 链路（改了交互就必须跑）
 | 运行时 `Blocked IPC channel`                           | 通道名拼错，或改了 preload 没重新构建                 | 检查 `IPC_CHANNELS` 与白名单，重跑 `electron:dev`       |
 | `An object could not be cloned.`                       | 传了 Vue 的 Proxy / 函数 / Symbol                     | 用 `toPlain()` 转纯数据                                 |
 | `Blocked IPC call from untrusted sender`               | 页面不是 `localhost:5173`（开发）或 `file://`（打包） | 不要用 `127.0.0.1` 或自定义协议                         |
-| 保存配置报「不是已知配置项」                           | schema 白名单没加字段                                 | 改 `shared/config/schema.ts`                            |
+| 改了 `.env` 但配置没变                                 | 配置只在启动时读取                                    | 开发态重启应用，发布态重新打包                          |
 | 组件里颜色在深色下不对                                 | 写了硬编码色值                                        | 用 `theme.css` 的 CSS 变量                              |
 | 新增文案只改了一种语言                                 | i18n 键结构不一致                                     | 两种语言都补，用例会挡住                                |
 | 想读写任意文件                                         | 框架不提供该通道（防提权链）                          | 在自己的模块里用 Node API，路径限制在 `userData` 子目录 |

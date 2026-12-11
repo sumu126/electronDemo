@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+### 工程收敛
+
+- **`shared/utils` 去掉 Node 依赖**：删除未使用的 `pathExists` / `ensureDir` 与根出口 `index.ts`；`isPathInside` 迁到 `main/utils/path-guard.ts`，只给主进程用，渲染端不再有一个“看似可导入、实际拿不到 Node 内置模块”的例外
+- **运行时常量收敛**：单实例退出码、Vite 端口与开发地址收敛到 `src/shared/constants/runtime.mjs`，主进程、`vite.config.mts`、开发启动器、smoke 与 e2e 共用同一份，避免手写漂移
+- **脚本纳入类型检查**：新增 `tsconfig.scripts.json`，`npm run typecheck` 同时检查 `scripts/*.mjs`；补齐 Electron 路径导出、`ProcessEnv` 删除与 CDP target 空值等类型问题
+- **文档同步**：移除已删除的 `schema.ts` / `config:update` 描述，修正用例数与“新增语言”步骤，补记 `isPathInside` 的新位置
+
 ### 构建与诊断收口
 
 - **构建配置不再绕 `env.ts`**：`vite.config.mts` 直接 import `src/shared/config/env-parser.mjs`，消除 Vite `configLoader: 'native'` 的"缺扩展名 / ESM in CommonJS"两条前向兼容警告
