@@ -255,6 +255,7 @@ WINDOW_MAXIMIZED=false
 - 单文件超过 5 MB 时轮转为 `main.log.1`…`main.log.3`，最旧的丢弃；退出前 `flush()` 语义不变
 - 退出与崩溃路径会先 `flush()` 再退出，崩溃原因不会停在缓冲区
 - `uncaughtException` / `unhandledRejection` 会记录后兜底
+- 渲染进程崩溃（`render-process-gone`）会把 `reason` / `exitCode` 写入同一个日志，避免只剩白屏没有线索
 - **渲染端异常也会进同一个文件**：`errorHandler`、`unhandledrejection`、`AppErrorBoundary`、`useSystemInfo` 都走 `log:report`，带 `[renderer]` 前缀
 - 上报通道自我约束：级别白名单、单条截断 2000 字符、10 秒 50 条滑动窗口限流
 - 启动会记录分段耗时（`Startup completed`）：`ready` / `modules` / `ipc` / `window` / `total` 单位毫秒
@@ -280,7 +281,7 @@ npm run build
 
 CI 额外做三件事（已在 2026-11-15 首跑，ubuntu 全绿）：
 
-- 用 `npm run test:coverage` 跑覆盖率阈值（当前基线：statements 72% / branches 72% / functions 67% / lines 72%）
+- 用 `npm run test:coverage` 跑覆盖率阈值（当前基线：statements 78% / branches 78% / functions 73% / lines 79%）
 - 在 **ubuntu（xvfb）与 windows** 两个平台各跑一次 `npm run smoke`，真正启动 Electron 并校验 `.env` 加载与日志落盘——避免「门禁全绿但应用起不来」
 - 两个平台各跑一次 `npm run e2e`：真实启动两次，第一次校验 `.env` 首启生效与设置页只读，改 `.env` 后重启再校验窗口尺寸/主题/语言（单测 mock 掉 `invoke` 之后，序列化错误这类问题只有真实链路能暴露）
 
@@ -336,7 +337,7 @@ npm run electron:build-linux   # Linux 包（AppImage + deb），需在 Linux �
 - 配置写入通道已移除：渲染进程只能通过 `config:get` 读取，无法修改任何配置
 - **生产态收起 DevTools**：除非 `FEATURE_DEVELOPER_TOOLS` 为 true，否则菜单里没有「开发者工具」项，F12 / Ctrl+Shift+I / Cmd+Alt+I 也被拦截
 - 渲染端日志上报有级别白名单、长度截断与限流，避免被异常循环刷爆日志
-- CSP 禁止 `unsafe-eval`，并显式关闭 `object-src` 与 `base-uri`；HMR 的 `ws://localhost:5173` 只在开发态注入，生产 CSP 为 `connect-src 'self'`；站外导航与 `window.open` 默认拦截
+- CSP 禁止 `unsafe-eval`，并显式关闭 `object-src` 与 `base-uri`；HMR 的 `ws://localhost:5173` 只在开发态注入，生产 CSP 为 `connect-src 'self'`；站外导航与 `window.open` 默认拦截，生产态只允许导航到应用自身 `dist` 目录内的页面
 - Web 权限请求与权限查询默认拒绝（`setPermissionRequestHandler` + `setPermissionCheckHandler`）
 - 窗口首帧背景与窗口图标按主题/平台选择：深色主题启动不闪白，Linux 优先使用可解码的 PNG 图标
 - 托盘创建失败时不会隐藏窗口（避免窗口消失且无法唤回）；退出时模块清理最长等 3 秒

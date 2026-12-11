@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### 运行时诊断与导航收口
+
+- **渲染进程崩溃可追溯**：主窗口监听 `render-process-gone`，把 `reason` / `exitCode` 写入 `main.log`，避免只剩白屏没有线索
+- **生产态导航收紧**：`will-navigate` 除了拦截站外地址，还要求目标位于应用自身 `resources/dist` 目录内，防止窗口被导航到任意本地 HTML
+- **视图测试与覆盖率门槛**：新增 `HomeView` / `NotFoundView` 组件测试；用例 169，覆盖率门槛上调到 78 / 78 / 73 / 79
+
 ### 工程收敛
 
 - **`shared/utils` 去掉 Node 依赖**：删除未使用的 `pathExists` / `ensureDir` 与根出口 `index.ts`；`isPathInside` 迁到 `main/utils/path-guard.ts`，只给主进程用，渲染端不再有一个“看似可导入、实际拿不到 Node 内置模块”的例外
