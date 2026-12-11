@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  appendLockFailureLog,
   classifyLockFailure,
   describeLockFailure,
   clearStaleWindowsLockFile,
@@ -78,5 +79,24 @@ describe('describeLockFailure', () => {
     expect(describeLockFailure('removed')).toContain('stale lockfile');
     expect(describeLockFailure('missing')).toContain('could not be created');
     expect(describeLockFailure('skipped')).toContain('POSIX lock');
+  });
+});
+
+describe('appendLockFailureLog', () => {
+  it('在 logs/main.log 追加上一条可排查的错误行', () => {
+    appendLockFailureLog(tempDir, 'lock failed');
+
+    const content = readFileSync(join(tempDir, 'logs', 'main.log'), 'utf-8');
+    expect(content).toContain('[ERROR] lock failed');
+  });
+
+  it('重复失败追加而不是覆盖', () => {
+    appendLockFailureLog(tempDir, 'first');
+    appendLockFailureLog(tempDir, 'second');
+
+    const lines = readFileSync(join(tempDir, 'logs', 'main.log'), 'utf-8')
+      .trim()
+      .split('\n');
+    expect(lines).toHaveLength(2);
   });
 });

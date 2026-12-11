@@ -5,6 +5,11 @@
 import './scripts/ensure-env.mjs';
 import { build } from 'vite';
 import { rm, mkdir } from 'fs/promises';
+import { join } from 'path';
+import { readSandboxDisabled } from './scripts/sandbox-env.mjs';
+
+// 与主进程一致：ELECTRON_ENV_FILE 可覆盖配置路径
+const envFilePath = process.env.ELECTRON_ENV_FILE || join(process.cwd(), '.env');
 
 async function buildMain() {
   console.log('Building main process...');
@@ -32,6 +37,13 @@ async function copyAssets() {
 
 async function main() {
   try {
+    // 构建期配置会原样注入产物：本机调试用的「关闭沙箱」不能被静默带进发布包
+    if (readSandboxDisabled(envFilePath)) {
+      console.warn(
+        '[build] 警告：SECURITY_SANDBOX_ENABLED=false 会随构建注入产物，发布后终端用户将在关闭 Chromium 沙箱的状态下运行。',
+      );
+    }
+
     // 清理之前的构建产物
     console.log('Cleaning up previous build...');
     try {

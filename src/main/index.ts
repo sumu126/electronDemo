@@ -2,7 +2,11 @@ import { app } from 'electron';
 import { App } from './app';
 import { getLogger } from './utils/app-logger';
 import { loadProjectEnv, readSandboxEnabled, resolveEnvPath } from './utils/env';
-import { clearStaleWindowsLockFile, describeLockFailure } from './utils/singleton-lock';
+import {
+  appendLockFailureLog,
+  clearStaleWindowsLockFile,
+  describeLockFailure,
+} from './utils/singleton-lock';
 
 // 与 scripts/dev.mjs 的 SECOND_INSTANCE_EXIT_CODE 保持一致：
 // 用独立退出码把「锁获取失败」和普通退出区分开，开发启动器才能给出准确提示
@@ -34,9 +38,11 @@ const lockProbe = clearStaleWindowsLockFile(userDataDir);
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
-  getLogger().error(
-    `Failed to acquire single instance lock (userData: ${userDataDir}, probe: ${lockProbe}): ${describeLockFailure(lockProbe)}`,
-  );
+  const message = `Failed to acquire single instance lock (userData: ${userDataDir}, probe: ${lockProbe}): ${describeLockFailure(lockProbe)}`;
+
+  getLogger().error(message);
+  // 此时日志系统还没初始化，同步补一行到 main.log，避免只剩终端可查
+  appendLockFailureLog(userDataDir, message);
   app.exit(SECOND_INSTANCE_EXIT_CODE);
 } else {
   // 创建App实例

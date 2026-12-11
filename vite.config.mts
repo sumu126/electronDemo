@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { builtinModules } from 'module';
-import { parseEnvContent } from './src/main/utils/env';
+import { parseEnvContent } from './src/shared/config/env-parser.mjs';
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 

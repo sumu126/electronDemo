@@ -1,4 +1,4 @@
-import { chmodSync, unlinkSync } from 'fs';
+import { appendFileSync, chmodSync, mkdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
 
 export type SingletonLockProbe = 'missing' | 'removed' | 'held' | 'unavailable' | 'skipped';
@@ -32,6 +32,25 @@ export function describeLockFailure(probe: SingletonLockProbe): string {
       return 'another instance is running or the POSIX lock is held';
     default:
       return 'single instance lock acquisition failed';
+  }
+}
+
+/**
+ * 锁失败时日志系统尚未初始化（initLogger 在 App 构造里执行），
+ * 这条最需要事后排查的错误原本只停留在终端。这里同步追加一行到 main.log，
+ * 让它与正常运行日志落在同一个文件里；写不进去也不能阻断退出。
+ */
+export function appendLockFailureLog(userDataDir: string, message: string): void {
+  try {
+    const logsDir = join(userDataDir, 'logs');
+    mkdirSync(logsDir, { recursive: true });
+    appendFileSync(
+      join(logsDir, 'main.log'),
+      `[${new Date().toISOString()}] [ERROR] ${message}\n`,
+      'utf-8',
+    );
+  } catch {
+    // 终端仍会打印同一条错误
   }
 }
 
