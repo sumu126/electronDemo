@@ -962,3 +962,35 @@ Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
 - HTML 注入只覆盖 `index.html` 的 `lang` 与 `title`，其它内容不动
 - 运行时仍以 `config:get` 为准：用 `ELECTRON_ENV_FILE` 指向其它配置时，渲染进程会把注入值纠正过来
 - `meta` 截断后以字符串形式写入，落盘文本与之前 `JSON.stringify` 的结果一致，只是多了长度上限
+
+## 32. 第十七轮：外部评审整改（构建告警、锁失败落盘、文档纠错）（2026-12-11）
+
+### 问题
+
+1. `vite.config.mts` 通过 `src/main/utils/env.ts` 间接取 `parseEnvContent`，触发 Vite `configLoader: 'native'` 的两条前向兼容警告（缺扩展名、ESM in CommonJS）
+2. README 让改 `build.linux.desktopName`，但该键不在 electron-builder 的 `LinuxConfiguration` 里（`additionalProperties: false`），改完打包会直接报配置错误；正确位置是根级 `desktopName` + `build.linux.syncDesktopName`
+3. 工作区出现 IDE 生成的 `.trae-html-share-packages/`（内含 `index.html.zip`），未被 `.gitignore` 覆盖
+4. `.env` 里本机调试用的 `SECURITY_SANDBOX_ENABLED=false` 会被原样注入发布产物，构建时没有任何提示
+5. 单实例锁失败时 `initLogger` 尚未执行，错误只停留在终端；`dev.mjs` 打印的 `main.log` 尾部甚至可能是上一次运行的旧内容
+
+### 改动
+
+1. `vite.config.mts` 直接 import `src/shared/config/env-parser.mjs`，与"解析只有一份实现"对齐
+2. `build.mjs` 在构建前读取 `.env`（遵循 `ELECTRON_ENV_FILE`），`SECURITY_SANDBOX_ENABLED=false` 时打印发布警告
+3. `singleton-lock.ts` 新增 `appendLockFailureLog`：同步追加一行到 `userData/logs/main.log`；`main/index.ts` 的锁失败分支调用它
+4. `.gitignore` 增加 `.trae-html-share-packages/`（只忽略，不删除已有文件）
+5. README 修正改名指引，并补充构建警告与锁失败落盘的说明
+
+### 验证
+
+- `npm run build`：Vite 前向兼容警告消失，同时按本机 `.env` 正确打印 `[build] 警告：SECURITY_SANDBOX_ENABLED=false ...`
+- `typecheck` / `lint` / `format:check` / `test` / `build` 全绿；用例 162（33 文件）
+- `test:coverage`：76.81 / 77.74 / 72.05 / 77.51，高于门禁 72 / 72 / 67 / 72
+- `npm run smoke`：真实启动 + `.env` 加载 + 日志落盘 OK
+- 本轮未改渲染端交互与 IPC 契约，`e2e` 未重跑
+
+### 边界
+
+- `.trae-html-share-packages/` 只做忽略，压缩包本体未删除
+- 死代码清理与 `getValue` 类型化涉及"公共 API 还是遗留物"的决策与 9 个调用点，未纳入本轮
+- 构建警告只在 `npm run build` 阶段提示，不会阻断构建

@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 构建与诊断收口
+
+- **构建配置不再绕 `env.ts`**：`vite.config.mts` 直接 import `src/shared/config/env-parser.mjs`，消除 Vite `configLoader: 'native'` 的"缺扩展名 / ESM in CommonJS"两条前向兼容警告
+- **发布护栏**：`npm run build` 检测到 `SECURITY_SANDBOX_ENABLED=false` 时打印警告，避免本机调试配置被原样注入发布包
+- **锁失败可追溯**：单实例锁获取失败时同步追加一行到 `userData/logs/main.log`，不再只停留在终端（此时 `initLogger` 尚未执行）
+- **`.gitignore`**：忽略 IDE / 智能体生成的 `.trae-html-share-packages/`
+- **文档修正**：README 的改名指引改为根级 `desktopName` + `build.linux.syncDesktopName`；原写法 `build.linux.desktopName` 不是合法键，会被 electron-builder 的 schema 校验直接报错
+
 ### 文档元信息、日志边界与配置加载并发
 
 - **`<html lang>` / 初始标题跟随配置**：`vite.config.mts` 新增 `app-html-metadata` 插件，dev/build 时按 `.env` 的 `LANGUAGE` / `APP_NAME` 注入 `index.html`（只改内存与产物，不回写源文件）；渲染进程新增 `applyDocumentMetadata`，`config:get` 返回后同步 `lang` 与标题，`appName` 为空时回退当前语言的默认标题

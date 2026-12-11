@@ -58,7 +58,7 @@ npm run electron:dev
 
 > **启动报 `Cannot read properties of undefined (reading 'requestSingleInstanceLock')`**：当前终端把 `ELECTRON_RUN_AS_NODE=1` 传给了子进程（VS Code 等 Electron 系终端常见），Electron 会被当成普通 Node 执行。`electron:dev` 已主动清除该变量；直接 `npm run electron:start` 时如遇到，PowerShell `$env:ELECTRON_RUN_AS_NODE=''`，cmd `set ELECTRON_RUN_AS_NODE=`。
 
-> **`electron:dev` 启动后 Electron 立刻退出（退出码 21）**：单实例锁没有拿到。开发态使用独立 userData（`node_modules/.cache/electron-dev-user-data`），不会和正式包、其它克隆互相占用；Windows 上残留或只读的 `lockfile` 会在启动前自动清理。若仍失败，终端会打印 `probe` 和 `main.log` 尾部：
+> **`electron:dev` 启动后 Electron 立刻退出（退出码 21）**：单实例锁没有拿到。开发态使用独立 userData（`node_modules/.cache/electron-dev-user-data`），不会和正式包、其它克隆互相占用；Windows 上残留或只读的 `lockfile` 会在启动前自动清理。若仍失败，终端会打印 `probe`；同一条错误会同步追加到 `main.log`，随后打印日志尾部：
 >
 > - `probe=held`：同一 userData 下已有实例（常见是关窗后缩到托盘），先从托盘退出
 > - `probe=unavailable`：`lockfile` 无法删除/创建，检查 userData 权限或安全软件
@@ -131,7 +131,7 @@ docs/                         # 文档与实施记录
 
 - `package.json` 的 `name`
 - `build.productName`、`build.appId`
-- `build.linux.desktopName`
+- `package.json` 根级 `desktopName`（Linux 的 `.desktop` 文件名由 `build.linux.syncDesktopName` 派生；不存在 `build.linux.desktopName` 这个键，写错会让 electron-builder 配置校验直接报错）
 - `APP_CONSTANTS.APP_ID` / `NAME`
 
 这些值决定 `%APPDATA%` 下的 userData 目录，以及 Windows 的任务栏 / 通知身份。
@@ -234,6 +234,7 @@ configStore.config; // 当前配置（只读）
 - 窗口标题与 `<html lang>` 由配置驱动：dev/build 时 `vite.config.mts` 按 `.env` 的 `APP_NAME` / `LANGUAGE` 注入 `index.html`（只改内存与产物，不回写源文件）；`config:get` 返回后渲染进程再按配置同步一次
 - `FEATURE_DEVELOPER_TOOLS` 控制开发态启动时是否自动打开 DevTools
 - `SECURITY_SANDBOX_ENABLED` 默认 `true`。只有显式 `false` / `0` / `no` / `off` 才关闭；开发态重启生效，打包态在下次打包生效。开发启动器在 spawn 前读取该键并决定是否加 `--no-sandbox`；打包应用需在启动参数里加
+- `npm run build` 检测到 `SECURITY_SANDBOX_ENABLED=false` 时会打印警告：构建期配置会原样注入产物，避免把本机调试用的「关闭沙箱」带进发布包
 - 主进程支持 `ELECTRON_USER_DATA_DIR` 覆盖 userData 目录（便携模式与 CI 冒烟用）
 
 ### 窗口尺寸与位置
