@@ -106,9 +106,9 @@ src/
 ├── preload/                  # contextBridge 暴露的安全 API（通道白名单）
 ├── renderer/                 # 渲染进程
 │   ├── router/               # 路由表（hash 模式 + 404 兜底）
-│   ├── views/                # 页面
-│   ├── components/           # 组件（含 Modal、AppErrorBoundary）
-│   ├── composables/          # 组合式函数（配置、系统信息、i18n）
+│   ├── views/                # 页面（HomeView 示例，NotFoundView 兜底）
+│   ├── components/           # 组件（Modal / AppErrorBoundary 保留；FrameworkInfo 示例）
+│   ├── composables/          # 组合式函数（配置、i18n；useSystemInfo 示例）
 │   ├── stores/               # Pinia（配置、应用状态）
 │   ├── theme/                # 主题解析与应用
 │   ├── styles/               # 全局样式与主题变量
@@ -135,6 +135,45 @@ docs/                         # 文档与实施记录
 - `APP_CONSTANTS.APP_ID` / `NAME`
 
 这些值决定 `%APPDATA%` 下的 userData 目录，以及 Windows 的任务栏 / 通知身份。
+
+### 作为脚手架使用：先清理示例
+
+这个仓库同时承担「可运行示例」和「脚手架」两个角色。新建应用时先把示例内容换掉，再写业务。
+
+**必须改名**（否则会和其它应用共用 userData / 单实例锁）：
+
+- `package.json` 的 `name`
+- `build.productName`、`build.appId`
+- `package.json` 根级 `desktopName`
+- `APP_CONSTANTS.APP_ID` / `NAME`
+
+**示例内容（可删 / 可替换）**：
+
+| 位置                                                   | 内容         | 处理                         |
+| ------------------------------------------------------ | ------------ | ---------------------------- |
+| `src/renderer/views/HomeView.vue`                      | 首页演示     | 替换为自己的首页             |
+| `src/renderer/components/FrameworkInfo.vue`            | 框架介绍卡片 | 删除                         |
+| `src/renderer/composables/index.ts` 的 `useSystemInfo` | 系统信息示例 | 不需要就删                   |
+| `src/main/ipc/system.handler.ts`、`system:info`        | 系统信息通道 | 不需要就删（通道要四处同步） |
+| `ping` 通道                                            | 连通性自检   | 可删                         |
+| `src/renderer/components/ConfigPanel.vue`              | 只读配置面板 | 需要展示配置时保留           |
+| `src/renderer/components/Modal.vue`                    | 基础弹窗     | 建议保留                     |
+| `docs/examples/hello-module.cjs`                       | 插件示例     | 仅文档引用，按需保留         |
+
+**框架基础设施（建议保留）**：
+
+- 单实例锁、日志、配置、窗口/托盘、IPC 管理器、主题、i18n、路由
+- `AppErrorBoundary.vue`（错误兜底）与 `NotFoundView.vue`（404 兜底）
+
+**收尾检查清单**：
+
+- [ ] 应用身份已改名
+- [ ] 示例页面/示例通道已删除，且 `npm run typecheck` 无残留引用
+- [ ] `.env.example` 改成自己的默认值
+- [ ] `assets/icon.ico` / `assets/icon.png` 换成自己的图标
+- [ ] `npm run electron:dev` 能启动
+- [ ] `npm run electron:build` 能出包并启动一次
+- [ ] 推送后 CI 双平台通过
 
 ### 新增页面
 
