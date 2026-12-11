@@ -30,9 +30,39 @@ const devCspPlugin: Plugin = {
   },
 };
 
+const packageJson = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf-8')) as {
+  name: string;
+};
+
+const escapeHtml = (value: string): string => {
+  const entities: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  };
+
+  return value.replace(/[&<>"']/g, (character) => entities[character]);
+};
+
+// 首帧的 <html lang> 与 <title> 同样来自 .env：只改内存中/产物里的 HTML，
+// 不回写源文件（避免弄脏工作区）；渲染进程加载完成后还会按 config:get 再同步一次。
+const appMetadataPlugin: Plugin = {
+  name: 'app-html-metadata',
+  transformIndexHtml(html: string): string {
+    const lang = projectEnv.LANGUAGE?.trim() === 'en-US' ? 'en-US' : 'zh-CN';
+    const title = projectEnv.APP_NAME?.trim() || packageJson.name;
+
+    return html
+      .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`);
+  },
+};
+
 // 渲染进程配置
 const rendererConfig = defineConfig({
-  plugins: [vue(), devCspPlugin],
+  plugins: [vue(), devCspPlugin, appMetadataPlugin],
   resolve: {
     alias: {
       '@': join(rootDir, 'src/renderer'),

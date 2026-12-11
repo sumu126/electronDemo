@@ -4,6 +4,7 @@ import App from './App.vue';
 import { router } from './router';
 import { useConfigStore } from './stores/config.store';
 import { applyTheme, watchSystemTheme } from './theme';
+import { applyDocumentMetadata } from './utils/document';
 import { reportError } from './utils/report';
 import './styles/theme.css';
 
@@ -37,11 +38,14 @@ watch(
 );
 watchSystemTheme(() => configStore.config.theme);
 
-void configStore.ensureLoaded().finally(() => {
-  if (configStore.config.appName) {
-    document.title = configStore.config.appName;
-  }
-});
+// 标题与 <html lang> 跟随配置：先用默认值写入，config:get 返回后自动同步
+watch(
+  () => [configStore.config.appName, configStore.config.language] as const,
+  ([appName, language]) => applyDocumentMetadata({ appName, language }),
+  { immediate: true },
+);
+
+void configStore.ensureLoaded();
 
 // 挂载应用
 app.mount('#app');

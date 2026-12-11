@@ -81,6 +81,7 @@ if (!gotTheLock) {
 
   appInstance.init().catch((error) => {
     logger.error('Failed to initialize app', error);
-    app.quit();
+    // 与 uncaughtException 一致：先刷盘再退出，否则失败根因可能停在异步写队列里
+    void logger.flush().finally(() => app.quit());
   });
 }

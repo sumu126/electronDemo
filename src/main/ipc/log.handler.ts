@@ -7,6 +7,35 @@ const LEVELS: readonly Level[] = ['info', 'warn', 'error'];
 const RATE_WINDOW_MS = 10_000;
 const MAX_REPORTS_PER_WINDOW = 50;
 const MAX_MESSAGE_LENGTH = 2000;
+const MAX_META_LENGTH = 2000;
+
+/**
+ * meta 同样来自渲染进程，可能是任意可结构化克隆的值。
+ * 与 message 一样先序列化再截断：限流只管条数，不管单条体积，
+ * 不截断时长对象仍会把 main.log 撑大。
+ */
+const truncateMeta = (meta: string | Record<string, unknown> | undefined): string | undefined => {
+  if (meta === undefined) {
+    return undefined;
+  }
+
+  let serialized: string;
+
+  if (typeof meta === 'string') {
+    serialized = meta;
+  } else {
+    try {
+      serialized = JSON.stringify(meta);
+    } catch {
+      // IPC 允许传 BigInt 等 JSON 不支持的值，退回 String 形式
+      serialized = String(meta);
+    }
+  }
+
+  return serialized.length > MAX_META_LENGTH
+    ? `${serialized.slice(0, MAX_META_LENGTH)}…[truncated]`
+    : serialized;
+};
 
 /**
  * 渲染进程日志上报：把 DevTools 里的异常也写进 main.log。
@@ -40,7 +69,7 @@ export class LogReportHandler {
     const safeLevel: Level = LEVELS.includes(level) ? level : 'info';
     const safeMessage = String(message ?? '').slice(0, MAX_MESSAGE_LENGTH);
 
-    getLogger()[safeLevel](`[renderer] ${safeMessage}`, meta);
+    getLogger()[safeLevel](`[renderer] ${safeMessage}`, truncateMeta(meta));
   }
 
   private accept(): boolean {

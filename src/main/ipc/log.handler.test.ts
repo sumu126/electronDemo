@@ -20,7 +20,8 @@ describe('LogReportHandler', () => {
 
     await handler.report(event, 'error', 'boom', { module: 'HomeView' });
 
-    expect(log.error).toHaveBeenCalledWith('[renderer] boom', { module: 'HomeView' });
+    // meta 先序列化再交给 logger：落盘格式与之前一致，但可被截断
+    expect(log.error).toHaveBeenCalledWith('[renderer] boom', '{"module":"HomeView"}');
   });
 
   it('非法级别降级为 info，避免写入不存在的日志方法', async () => {
@@ -39,6 +40,24 @@ describe('LogReportHandler', () => {
 
     const [message] = log.info.mock.calls[0];
     expect(message.length).toBeLessThanOrEqual(2000 + '[renderer] '.length);
+  });
+
+  it('截断超长 meta，避免渲染端用大对象撑大日志', async () => {
+    const handler = new LogReportHandler();
+
+    await handler.report(event, 'info', 'ok', { payload: 'y'.repeat(5000) });
+
+    const [, meta] = log.info.mock.calls[0];
+    expect(typeof meta).toBe('string');
+    expect(meta.length).toBeLessThanOrEqual(2000 + '…[truncated]'.length);
+    expect(meta).toContain('[truncated]');
+  });
+
+  it('meta 含 JSON 不支持的值时不抛错', async () => {
+    const handler = new LogReportHandler();
+
+    await expect(handler.report(event, 'info', 'ok', { big: BigInt(1) })).resolves.toBeUndefined();
+    expect(log.info).toHaveBeenCalledWith('[renderer] ok', '[object Object]');
   });
 
   it('滑动窗口限流：超出配额的上报被丢弃并告警一次', async () => {

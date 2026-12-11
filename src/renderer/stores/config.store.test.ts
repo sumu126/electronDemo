@@ -48,6 +48,29 @@ describe('useConfigStore', () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
+  it('并发调用共用同一个请求，await 返回时配置已就绪', async () => {
+    let resolveRemote: (value: typeof remoteConfig) => void = () => undefined;
+    invoke.mockReturnValueOnce(
+      new Promise<typeof remoteConfig>((resolve) => {
+        resolveRemote = resolve;
+      }),
+    );
+
+    const store = useConfigStore();
+    const first = store.ensureLoaded();
+    const second = store.ensureLoaded();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(store.loading).toBe(true);
+
+    resolveRemote(remoteConfig);
+    await Promise.all([first, second]);
+
+    expect(store.config.appName).toBe('Remote');
+    expect(store.loaded).toBe(true);
+    expect(store.loading).toBe(false);
+  });
+
   it('getValue 支持键路径', async () => {
     invoke.mockResolvedValueOnce(remoteConfig);
 

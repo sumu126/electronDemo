@@ -20,12 +20,10 @@ export const useConfigStore = defineStore('config', () => {
   const loaded = ref(false);
   const loading = ref(false);
   const error = ref<string | null>(null);
+  // 加载中的重复调用复用同一个请求：直接返回会让 await 提前通过，调用方拿到的还是默认值
+  let pending: Promise<void> | null = null;
 
-  const ensureLoaded = async (): Promise<void> => {
-    if (loaded.value || loading.value) {
-      return;
-    }
-
+  const load = async (): Promise<void> => {
     loading.value = true;
     error.value = null;
 
@@ -36,7 +34,20 @@ export const useConfigStore = defineStore('config', () => {
       error.value = err instanceof Error ? err.message : '获取配置失败';
     } finally {
       loading.value = false;
+      pending = null;
     }
+  };
+
+  const ensureLoaded = (): Promise<void> => {
+    if (loaded.value) {
+      return Promise.resolve();
+    }
+
+    if (pending === null) {
+      pending = load();
+    }
+
+    return pending;
   };
 
   const getValue = <T>(keyPath: string): T | undefined =>
