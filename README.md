@@ -231,7 +231,7 @@ configStore.config; // 当前配置（只读）
 - 映射与校验在 `src/shared/config/from-env.ts`：非法枚举/数字/布尔不会导致启动失败，记录 warning 后回退默认值
 - 默认值统一在 `src/shared/config/defaults.ts`；打包时如果缺 `.env`，全部走默认值
 - 配置是**只读**的：没有 `config:update`，也没有 `config.json` 落盘；设置页只展示当前值
-- 窗口标题取自配置的 `appName`（`APP_NAME`），构建脚本不再改写 `index.html`
+- 窗口标题与 `<html lang>` 由配置驱动：dev/build 时 `vite.config.mts` 按 `.env` 的 `APP_NAME` / `LANGUAGE` 注入 `index.html`（只改内存与产物，不回写源文件）；`config:get` 返回后渲染进程再按配置同步一次
 - `FEATURE_DEVELOPER_TOOLS` 控制开发态启动时是否自动打开 DevTools
 - `SECURITY_SANDBOX_ENABLED` 默认 `true`。只有显式 `false` / `0` / `no` / `off` 才关闭；开发态重启生效，打包态在下次打包生效。开发启动器在 spawn 前读取该键并决定是否加 `--no-sandbox`；打包应用需在启动参数里加
 - 主进程支持 `ELECTRON_USER_DATA_DIR` 覆盖 userData 目录（便携模式与 CI 冒烟用）

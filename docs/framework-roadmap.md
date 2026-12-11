@@ -930,3 +930,35 @@ Exit code: 2. Command failed: ...\MC LINK Setup 1.0.0.exe
 - `env-parser.mjs` 只做字符串解析，文件读取仍在调用方（`env.ts` / `sandbox-env.mjs`）
 - 新增 `.env` 键仍要改 `defaults` + `types` + `from-env` + `.env.example`，这一轮不放宽
 - `from-env.ts` 的 `readBoolean` 仍是配置侧的通用布尔解析（非法值 warning 后回退默认值），与「沙箱只有显式 false 才关闭」语义不同，两者没有合并
+
+## 31. 第十六轮：文档元信息、日志边界与配置加载并发（2026-12-11）
+
+### 问题
+
+1. **`<html lang>` 与初始标题写死**：`LANGUAGE` 只切文案，`lang` 不变；标题要等 `config:get` 返回才改，启动首帧显示的是 `index.html` 里的包名
+2. **初始化失败不刷盘**：`init()` 失败时直接 `app.quit()`，而 `before-quit` 里的 `flush()` 是在 `init()` 末尾才注册的，失败根因可能停在异步写队列
+3. **`log:report` 只截断 `message`**：`meta` 原样 `JSON.stringify` 落盘，限流只管条数、不管单条体积
+4. **`ensureLoaded()` 并发立即返回**：加载中再次调用会立刻 resolve，`await` 的调用方拿不到「已加载」语义
+
+### 改动
+
+1. `vite.config.mts` 新增 `app-html-metadata` 插件：dev/build 时按 `.env` 的 `LANGUAGE` / `APP_NAME` 注入 `index.html` 的 `lang` 与 `title`（只改内存与产物，不回写源文件，与第 9 节「不弄脏工作区」的约束不冲突）
+2. 新增 `src/renderer/utils/document.ts` 的 `applyDocumentMetadata`；`main.ts` 用 `watch(..., { immediate: true })` 在启动与配置变化时同步 `lang` / 标题，`appName` 为空时回退当前语言的默认标题
+3. `src/main/index.ts` 初始化失败路径改为 `logger.flush().finally(() => app.quit())`
+4. `log.handler.ts` 新增 `truncateMeta`：先序列化再截断到 2000 字符，JSON 不支持的值（如 BigInt）回退 `String`
+5. `config.store.ts` 用 `pending` 复用加载中的 Promise，加载中的重复调用共享同一个请求
+
+### 验证
+
+- 临时把 `.env` 改为 `LANGUAGE=en-US` / `APP_NAME=MetadataProbe` 后构建，`dist/index.html` 产出 `<html lang="en-US">` 与 `<title>MetadataProbe</title>`，确认注入生效，随后已恢复本地 `.env`
+- 新增/更新用例：`document.test.ts`（lang / 标题 / 未知语言回退）、`log.handler.test.ts`（meta 截断、BigInt）、`config.store.test.ts`（并发共享请求）
+- `typecheck` / `lint` / `format:check` / `test` / `build` 全绿；用例 160（33 文件）
+- `test:coverage`：76.89 / 77.74 / 71.92 / 77.6，高于门禁 72 / 72 / 67 / 72
+- `npm run smoke`：真实启动 + `.env` 加载 + 日志落盘 OK
+- `npm run e2e`：`.env` 驱动窗口尺寸 / 主题 / 语言、设置页只读、改 `.env` 重启后生效 OK
+
+### 边界
+
+- HTML 注入只覆盖 `index.html` 的 `lang` 与 `title`，其它内容不动
+- 运行时仍以 `config:get` 为准：用 `ELECTRON_ENV_FILE` 指向其它配置时，渲染进程会把注入值纠正过来
+- `meta` 截断后以字符串形式写入，落盘文本与之前 `JSON.stringify` 的结果一致，只是多了长度上限

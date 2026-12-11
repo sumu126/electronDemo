@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+### 文档元信息、日志边界与配置加载并发
+
+- **`<html lang>` / 初始标题跟随配置**：`vite.config.mts` 新增 `app-html-metadata` 插件，dev/build 时按 `.env` 的 `LANGUAGE` / `APP_NAME` 注入 `index.html`（只改内存与产物，不回写源文件）；渲染进程新增 `applyDocumentMetadata`，`config:get` 返回后同步 `lang` 与标题，`appName` 为空时回退当前语言的默认标题
+- **初始化失败先刷盘**：`init()` 失败时与 `uncaughtException` 一致，`logger.flush()` 后再退出，避免失败根因停在异步写队列里
+- **`log:report` 的 `meta` 截断**：与 `message` 一样限制 2000 字符（先序列化再截断，BigInt 等 JSON 不支持的值回退 `String`），防止渲染端大对象撑大 `main.log`
+- **配置加载并发**：`configStore.ensureLoaded()` 复用同一个 in-flight Promise，加载中的重复调用不再立即 resolve
+
 ### 配置源改为 `.env`（取代下方 `config.json` 相关条目）
 
 - **新增 `.env` 构建期配置**：项目根目录 `.env` 是开发/构建期配置；`src/main/utils/env.ts` 负责解析（BOM / 注释 / `export` / 引号 / 行内注释）与两态读取（开发态读文件、打包态读注入值），`src/shared/config/from-env.ts` 负责映射与校验，非法值 warning 后回退默认值
