@@ -2,6 +2,7 @@ import { BrowserWindow, screen, Tray, Menu, nativeImage, nativeTheme, app, shell
 import type { NativeImage } from 'electron';
 import fs from 'fs';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
 
 import type { AppConfig, WindowConfig } from '@shared/types';
 import { getMessages, type AppMessages } from '@shared/i18n';
@@ -9,6 +10,7 @@ import { isTrustedSenderUrl } from '../ipc/sender';
 import { DEV_SERVER_URL } from '@shared/constants/runtime.mjs';
 import { ConfigModule } from '../modules/config.module';
 import { getLogger } from '../utils/app-logger';
+import { isPathInside } from '../utils/path-guard';
 import { isDevtoolsShortcut } from './devtools-shortcut';
 import { pickDecodableImage } from './tray-icon';
 import {
@@ -93,6 +95,14 @@ export class WindowManager {
       this.mainWindow?.show();
     });
 
+    // 渲染进程崩溃不会走 uncaughtException，单独落一条日志，避免只剩白屏没有线索
+    this.mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      getLogger().error('Renderer process gone', {
+        reason: details.reason,
+        exitCode: details.exitCode,
+      });
+    });
+
     // 窗口关闭事件 - 最小化到系统托盘；托盘不可用或正在退出时允许真正关闭
     this.mainWindow.on('close', (event) => {
       const trayAvailable = this.quitting ? true : this.setupTray();
@@ -156,10 +166,30 @@ export class WindowManager {
 
     // 页面内导航只允许应用自身地址
     window.webContents.on('will-navigate', (event, url) => {
-      if (!isTrustedSenderUrl(url, isDevelopment)) {
+      if (!this.isTrustedNavigationUrl(url, isDevelopment)) {
         event.preventDefault();
       }
     });
+  }
+
+  /**
+   * 导航守卫比 IPC 来源校验更严格：生产态只允许应用自身的 dist 目录，
+   * 防止窗口被导航到任意本地 HTML 后继续持有 preload 暴露的 API。
+   */
+  private isTrustedNavigationUrl(url: string, isDevelopment: boolean): boolean {
+    if (!isTrustedSenderUrl(url, isDevelopment)) {
+      return false;
+    }
+
+    if (isDevelopment) {
+      return true;
+    }
+
+    try {
+      return isPathInside(join(process.resourcesPath, 'dist'), fileURLToPath(url));
+    } catch {
+      return false;
+    }
   }
 
   /**

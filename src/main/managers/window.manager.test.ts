@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nativeImage } from 'electron';
+import { join } from 'path';
+import { pathToFileURL } from 'url';
 import { WindowManager } from './window.manager';
 import type { ConfigModule } from '../modules/config.module';
 import type { WindowConfig } from '@shared/types';
@@ -8,6 +10,7 @@ const hoisted = vi.hoisted(() => ({
   windows: [] as any[],
   trays: [] as any[],
   openExternal: vi.fn(),
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock('electron', () => {
@@ -99,7 +102,7 @@ vi.mock('electron', () => {
 });
 
 vi.mock('../utils/app-logger', () => ({
-  getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  getLogger: () => hoisted.logger,
 }));
 
 type FakeWindow = {
@@ -159,6 +162,9 @@ beforeEach(() => {
   hoisted.windows.length = 0;
   hoisted.trays.length = 0;
   hoisted.openExternal.mockClear();
+  hoisted.logger.info.mockClear();
+  hoisted.logger.warn.mockClear();
+  hoisted.logger.error.mockClear();
   vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => false } as never);
   // Node 测试环境没有 Electron 注入的这两个值，补成打包态
   Object.defineProperty(process, 'defaultApp', { configurable: true, value: false });
@@ -247,16 +253,52 @@ describe('WindowManager 窗口事件', () => {
     expect(hoisted.trays).toHaveLength(0);
   });
 
-  it('站外导航被拦截，file:// 应用页面放行', () => {
+  it('渲染进程崩溃时落 error 日志', () => {
     const { window } = createManager(createConfig());
-    const blocked = { preventDefault: vi.fn() };
+
+    window.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+
+    expect(hoisted.logger.error).toHaveBeenCalledWith('Renderer process gone', {
+      reason: 'crashed',
+      exitCode: 1,
+    });
+  });
+
+  it('生产态只放行应用 dist 目录内的 file:// 页面', () => {
+    const { window } = createManager(createConfig());
+    const blockedExternal = { preventDefault: vi.fn() };
+    const blockedLocal = { preventDefault: vi.fn() };
     const allowed = { preventDefault: vi.fn() };
+    const appRoot = join(process.cwd(), 'dist');
 
-    window.webContents.emit('will-navigate', blocked, 'https://evil.example.com/');
-    window.webContents.emit('will-navigate', allowed, 'file:///app/resources/dist/index.html');
+    window.webContents.emit('will-navigate', blockedExternal, 'https://evil.example.com/');
+    window.webContents.emit(
+      'will-navigate',
+      blockedLocal,
+      pathToFileURL(join(process.cwd(), 'secret.html')).href,
+    );
+    window.webContents.emit(
+      'will-navigate',
+      allowed,
+      pathToFileURL(join(appRoot, 'index.html')).href,
+    );
 
-    expect(blocked.preventDefault).toHaveBeenCalled();
+    expect(blockedExternal.preventDefault).toHaveBeenCalled();
+    expect(blockedLocal.preventDefault).toHaveBeenCalled();
     expect(allowed.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('开发态只放行 Vite 服务来源', () => {
+    Object.defineProperty(process, 'defaultApp', { configurable: true, value: true });
+    const { window } = createManager(createConfig());
+    const allowed = { preventDefault: vi.fn() };
+    const blocked = { preventDefault: vi.fn() };
+
+    window.webContents.emit('will-navigate', allowed, 'http://localhost:5173/#/foo');
+    window.webContents.emit('will-navigate', blocked, 'http://localhost:5174/');
+
+    expect(allowed.preventDefault).not.toHaveBeenCalled();
+    expect(blocked.preventDefault).toHaveBeenCalled();
   });
 
   it('新窗口一律拒绝，仅 https 外链交给系统浏览器', () => {
