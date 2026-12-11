@@ -7,10 +7,10 @@ import {
   clearStaleWindowsLockFile,
   describeLockFailure,
 } from './utils/singleton-lock';
+import { SECOND_INSTANCE_EXIT_CODE } from '../shared/constants/runtime.mjs';
 
-// 与 scripts/dev.mjs 的 SECOND_INSTANCE_EXIT_CODE 保持一致：
-// 用独立退出码把「锁获取失败」和普通退出区分开，开发启动器才能给出准确提示
-const SECOND_INSTANCE_EXIT_CODE = 21;
+// 用独立退出码把「锁获取失败」和普通退出区分开，
+// 开发启动器与 smoke 共用同一份常量，避免三处手写后漂移
 
 // 可在启动前指定 userData 目录：CI 冒烟与便携模式需要隔离真实用户数据
 const userDataOverride = process.env.ELECTRON_USER_DATA_DIR;

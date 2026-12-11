@@ -1,6 +1,4 @@
-export const DEV_SERVER_URL = 'http://localhost:5173';
-
-const DEV_SERVER_ORIGIN = new URL(DEV_SERVER_URL).origin;
+import { DEV_SERVER_ORIGIN } from '../../shared/constants/runtime.mjs';
 
 /**
  * 判断请求来源是否可信。

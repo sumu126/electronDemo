@@ -9,7 +9,7 @@
     "dev": "node scripts/ensure-env.mjs && vite",
     "build": "node ./build.mjs",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

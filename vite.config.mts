@@ -5,6 +5,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { builtinModules } from 'module';
 import { parseEnvContent } from './src/shared/config/env-parser.mjs';
+import { DEV_SERVER_PORT, DEV_SERVER_WS_URL } from './src/shared/constants/runtime.mjs';
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +27,7 @@ const devCspPlugin: Plugin = {
   name: 'dev-csp-websocket',
   apply: 'serve',
   transformIndexHtml(html: string): string {
-    return html.replace("connect-src 'self'", "connect-src 'self' ws://localhost:5173");
+    return html.replace("connect-src 'self'", `connect-src 'self' ${DEV_SERVER_WS_URL}`);
   },
 };
 
@@ -73,7 +74,7 @@ const rendererConfig = defineConfig({
   },
   base: './',
   server: {
-    port: 5173,
+    port: DEV_SERVER_PORT,
     strictPort: true,
   },
   build: {

@@ -5,7 +5,8 @@ import { join } from 'path';
 
 import type { AppConfig, WindowConfig } from '@shared/types';
 import { getMessages, type AppMessages } from '@shared/i18n';
-import { isTrustedSenderUrl, DEV_SERVER_URL } from '../ipc/sender';
+import { isTrustedSenderUrl } from '../ipc/sender';
+import { DEV_SERVER_URL } from '@shared/constants/runtime.mjs';
 import { ConfigModule } from '../modules/config.module';
 import { getLogger } from '../utils/app-logger';
 import { isDevtoolsShortcut } from './devtools-shortcut';

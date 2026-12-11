@@ -13,14 +13,18 @@ import { spawn } from 'child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import electronPath from 'electron';
+import electronModule from 'electron';
+import { DEV_SERVER_PORT, DEV_SERVER_URL } from '../src/shared/constants/runtime.mjs';
+
+// Node 下 `electron` 导出的是可执行文件路径，但类型声明描述的是 Electron 命名空间
+/** @type {string} */
+const electronPath = /** @type {string} */ (/** @type {unknown} */ (electronModule));
 
 const root = process.cwd();
 const viteBin = join(root, 'node_modules/vite/bin/vite.js');
 const userDataDir = mkdtempSync(join(tmpdir(), 'electron-e2e-'));
 const envFilePath = join(userDataDir, '.env');
 const DEBUG_PORT = 9223;
-const DEV_URL = 'http://localhost:5173';
 const isWindows = process.platform === 'win32';
 const TOTAL_TIMEOUT_MS = 120_000;
 // 尺寸必须在任何工作区里都低于框架的钳制上限（workArea - 50）：
@@ -50,6 +54,7 @@ const killTree = (child) => {
   child.kill('SIGTERM');
 };
 
+/** @returns {Promise<void>} */
 const waitForExit = (child, timeoutMs = 5000) =>
   new Promise((resolve) => {
     if (!child || child.exitCode !== null) {
@@ -109,6 +114,7 @@ const waitFor = async (probe, timeoutMs, message) => {
 
 /** 极简 CDP 客户端：只用到 Runtime.evaluate */
 const connectRenderer = async () => {
+  /** @type {{ type: string, url: string, webSocketDebuggerUrl: string } | undefined} */
   let target;
 
   await waitFor(
@@ -116,7 +122,9 @@ const connectRenderer = async () => {
       try {
         const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`);
         const targets = await response.json();
-        target = targets.find((item) => item.type === 'page' && item.url.includes('5173'));
+        target = targets.find(
+          (item) => item.type === 'page' && item.url.startsWith(DEV_SERVER_URL),
+        );
         return Boolean(target);
       } catch {
         return false;
@@ -125,6 +133,10 @@ const connectRenderer = async () => {
     30_000,
     'renderer debug target not available',
   );
+
+  if (!target) {
+    throw new Error('renderer debug target not found');
+  }
 
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -172,6 +184,7 @@ const connectRenderer = async () => {
   return { evaluate, close: () => socket.close() };
 };
 
+/** @type {NodeJS.ProcessEnv} */
 const env = {
   ...process.env,
   ELECTRON_USER_DATA_DIR: userDataDir,
@@ -286,16 +299,20 @@ const main = async () => {
   mkdirSync(userDataDir, { recursive: true });
   writeProjectEnv({ theme: 'light', language: 'zh-CN', width: FIRST_WIDTH, height: FIRST_HEIGHT });
 
-  const vite = spawn(process.execPath, [viteBin, '--port', '5173', '--strictPort'], {
-    cwd: root,
-    stdio: 'ignore',
-  });
+  const vite = spawn(
+    process.execPath,
+    [viteBin, '--port', String(DEV_SERVER_PORT), '--strictPort'],
+    {
+      cwd: root,
+      stdio: 'ignore',
+    },
+  );
 
   try {
     await waitFor(
       async () => {
         try {
-          await fetch(DEV_URL);
+          await fetch(DEV_SERVER_URL);
           return true;
         } catch {
           return false;

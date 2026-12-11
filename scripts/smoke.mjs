@@ -10,13 +10,17 @@ import { spawn } from 'child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import electronPath from 'electron';
+import electronModule from 'electron';
+import { SECOND_INSTANCE_EXIT_CODE } from '../src/shared/constants/runtime.mjs';
+
+// Node 下 `electron` 导出的是可执行文件路径，但类型声明描述的是 Electron 命名空间
+/** @type {string} */
+const electronPath = /** @type {string} */ (/** @type {unknown} */ (electronModule));
 
 const root = process.cwd();
 const userDataDir = mkdtempSync(join(tmpdir(), 'electron-smoke-'));
 const TIMEOUT_MS = 40_000;
 const POLL_INTERVAL_MS = 250;
-const SECOND_INSTANCE_EXIT_CODE = 21;
 
 const isWindows = process.platform === 'win32';
 
@@ -58,6 +62,7 @@ const stop = (child) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** @returns {Promise<void>} */
 const waitForExit = (child, timeoutMs = 5000) =>
   new Promise((resolve) => {
     if (!child || child.exitCode !== null) {
@@ -98,6 +103,7 @@ const fail = (message) => {
 };
 
 const main = async () => {
+  /** @type {NodeJS.ProcessEnv} */
   const env = {
     ...process.env,
     ELECTRON_USER_DATA_DIR: userDataDir,

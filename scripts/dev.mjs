@@ -10,21 +10,26 @@
 import { spawn } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, watch } from 'fs';
 import { join, dirname, basename } from 'path';
-import electronPath from 'electron';
+import electronModule from 'electron';
+// Node 下 `electron` 导出的是可执行文件路径，但类型声明描述的是 Electron 命名空间
+/** @type {string} */
+const electronPath = /** @type {string} */ (/** @type {unknown} */ (electronModule));
 // 本地没有 .env 时从 .env.example 复制一份，避免新克隆直接跑起来没有配置
 import './ensure-env.mjs';
 import { readSandboxDisabled } from './sandbox-env.mjs';
+import {
+  DEV_SERVER_PORT,
+  DEV_SERVER_URL,
+  SECOND_INSTANCE_EXIT_CODE,
+} from '../src/shared/constants/runtime.mjs';
 
 const root = process.cwd();
 const viteBin = join(root, 'node_modules/vite/bin/vite.js');
 const WATCH_DIRS = ['src/main', 'src/preload', 'src/shared'];
-const DEV_SERVER_URL = 'http://localhost:5173';
 const REBUILD_DEBOUNCE_MS = 250;
 const QUICK_EXIT_MS = 5000;
 // Windows 上 Chromium 沙箱初始化失败时的退出码（0x80000003）
 const SANDBOX_CRASH_EXIT_CODE = 2147483651;
-// 与 src/main/index.ts 的 SECOND_INSTANCE_EXIT_CODE 保持一致
-const SECOND_INSTANCE_EXIT_CODE = 21;
 // 开发态用项目内 userData：不同克隆/正式包不再共用单实例锁，也不污染用户配置
 const devUserDataDir =
   process.env.ELECTRON_USER_DATA_DIR ||
@@ -82,6 +87,7 @@ const killTree = (child) => {
   child.kill('SIGTERM');
 };
 
+/** @returns {Promise<void>} */
 const buildMain = () =>
   new Promise((resolve, reject) => {
     const build = spawnChild(process.execPath, [viteBin, 'build', '--mode', 'electron']);
@@ -111,6 +117,7 @@ const waitForServer = async (timeoutMs = 30_000) => {
 };
 
 const startElectron = () => {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, ELECTRON_USER_DATA_DIR: devUserDataDir };
   // Electron 系终端（VS Code 等）会带上这个变量，会让 Electron 退化成普通 Node
   delete env.ELECTRON_RUN_AS_NODE;
@@ -136,8 +143,8 @@ const startElectron = () => {
     env,
     stdio: ['inherit', 'pipe', 'pipe'],
   });
-  electronProcess.stdout.on('data', (chunk) => process.stdout.write(chunk));
-  electronProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
+  electronProcess.stdout?.on('data', (chunk) => process.stdout.write(chunk));
+  electronProcess.stderr?.on('data', (chunk) => process.stderr.write(chunk));
 
   electronProcess.on('exit', (code) => {
     electronProcess = null;
@@ -179,6 +186,7 @@ const startElectron = () => {
   });
 };
 
+/** @returns {Promise<void>} */
 const stopElectron = () =>
   new Promise((resolve) => {
     if (!electronProcess) {
@@ -258,7 +266,12 @@ const main = async () => {
   log(`starting Vite dev server at ${DEV_SERVER_URL}`);
   log(`dev userData: ${devUserDataDir}`);
   log(`config: ${envFilePath}`);
-  viteProcess = spawnChild(process.execPath, [viteBin, '--port', '5173', '--strictPort']);
+  viteProcess = spawnChild(process.execPath, [
+    viteBin,
+    '--port',
+    String(DEV_SERVER_PORT),
+    '--strictPort',
+  ]);
 
   viteProcess.on('exit', (code) => {
     if (!shuttingDown) {
